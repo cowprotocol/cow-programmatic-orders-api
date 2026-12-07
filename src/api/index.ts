@@ -15,8 +15,6 @@ import {
 
 const app = new Hono();
 
-app.use("/sql/*", client({ db, schema }));
-
 app.use("/", gqlDocsMiddleware);
 app.use("/", graphql({ db, schema }));
 app.use("/graphql", gqlDocsMiddleware);
