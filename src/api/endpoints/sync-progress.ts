@@ -1,5 +1,6 @@
 import type { RouteHandler } from "@hono/zod-openapi";
 import type { syncProgressRoute } from "../routes";
+import { fetchPonder } from "../ponder-request";
 
 // Prometheus text-format parser for a single gauge metric.
 // Matches lines like: metric_name{label="value"} 123
@@ -25,9 +26,7 @@ function parsePrometheusGauge(
 
 export const syncProgressHandler: RouteHandler<typeof syncProgressRoute> =
   async (c) => {
-    // Resolve /metrics relative to the current request so this works on any port.
-    const origin = new URL(c.req.url).origin;
-    const metricsText = await fetch(`${origin}/metrics`)
+    const metricsText = await fetchPonder(c.env, "/metrics")
       .then((r) => r.text())
       .catch(() => "");
 

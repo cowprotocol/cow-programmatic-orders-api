@@ -10,6 +10,8 @@ type ChainProgress = {
   isComplete: boolean;
 };
 
+const env = { incoming: { socket: { localPort: 44000 } } };
+
 function buildApp() {
   const app = new Hono();
   app.get("/api/sync-progress", (c) =>
@@ -58,17 +60,20 @@ afterEach(() => {
 });
 
 describe("GET /api/sync-progress", () => {
-  it("returns 200", async () => {
+  it("fetches metrics on the local listener port", async () => {
     mockFetch(SAMPLE_METRICS);
     const app = buildApp();
-    const res = await app.request("http://localhost/api/sync-progress");
+    const res = await app.request("http://localhost/api/sync-progress", {}, env);
     expect(res.status).toBe(200);
+    expect(fetch).toHaveBeenCalledWith("http://127.0.0.1:44000/metrics", {
+      redirect: "error",
+    });
   });
 
   it("returns one entry per chain found in metrics", async () => {
     mockFetch(SAMPLE_METRICS);
     const app = buildApp();
-    const res = await app.request("http://localhost/api/sync-progress");
+    const res = await app.request("http://localhost/api/sync-progress", {}, env);
     const body = (await res.json()) as Record<string, ChainProgress>;
     expect(Object.keys(body)).toEqual(expect.arrayContaining(["mainnet", "gnosis"]));
   });
@@ -76,7 +81,7 @@ describe("GET /api/sync-progress", () => {
   it("computes processedBlocks as completed + cached", async () => {
     mockFetch(SAMPLE_METRICS);
     const app = buildApp();
-    const res = await app.request("http://localhost/api/sync-progress");
+    const res = await app.request("http://localhost/api/sync-progress", {}, env);
     const body = (await res.json()) as Record<string, ChainProgress>;
     // mainnet: 500_000 completed + 2_500_000 cached = 3_000_000
     expect(body["mainnet"]!.processedBlocks).toBe(3_000_000);
@@ -87,7 +92,7 @@ describe("GET /api/sync-progress", () => {
   it("computes historicalBlocksFetchedPct correctly (rounded to 1 decimal)", async () => {
     mockFetch(SAMPLE_METRICS);
     const app = buildApp();
-    const res = await app.request("http://localhost/api/sync-progress");
+    const res = await app.request("http://localhost/api/sync-progress", {}, env);
     const body = (await res.json()) as Record<string, ChainProgress>;
     // mainnet: 3_000_000 / 7_000_000 = 42.857... → 42.9
     expect(body["mainnet"]!.historicalBlocksFetchedPct).toBe(42.9);
@@ -98,7 +103,7 @@ describe("GET /api/sync-progress", () => {
   it("sets isRealtime from ponder_sync_is_realtime metric", async () => {
     mockFetch(SAMPLE_METRICS);
     const app = buildApp();
-    const res = await app.request("http://localhost/api/sync-progress");
+    const res = await app.request("http://localhost/api/sync-progress", {}, env);
     const body = (await res.json()) as Record<string, ChainProgress>;
     expect(body["mainnet"]!.isRealtime).toBe(false);
     expect(body["gnosis"]!.isRealtime).toBe(true);
@@ -108,7 +113,7 @@ describe("GET /api/sync-progress", () => {
     // gnosis is realtime but only 14.1% processed — must NOT be complete
     mockFetch(SAMPLE_METRICS);
     const app = buildApp();
-    const res = await app.request("http://localhost/api/sync-progress");
+    const res = await app.request("http://localhost/api/sync-progress", {}, env);
     const body = (await res.json()) as Record<string, ChainProgress>;
     expect(body["gnosis"]!.isRealtime).toBe(true);
     expect(body["gnosis"]!.isComplete).toBe(false);
@@ -125,7 +130,7 @@ ponder_sync_is_complete{chain="gnosis"} 0
 `.trim();
     mockFetch(fullSyncMetrics);
     const app = buildApp();
-    const res = await app.request("http://localhost/api/sync-progress");
+    const res = await app.request("http://localhost/api/sync-progress", {}, env);
     const body = (await res.json()) as Record<string, ChainProgress>;
     expect(body["gnosis"]!.isComplete).toBe(true);
   });
@@ -133,7 +138,7 @@ ponder_sync_is_complete{chain="gnosis"} 0
   it("returns empty object and 200 when metrics endpoint is unreachable", async () => {
     vi.stubGlobal("fetch", vi.fn(() => Promise.reject(new Error("unreachable"))));
     const app = buildApp();
-    const res = await app.request("http://localhost/api/sync-progress");
+    const res = await app.request("http://localhost/api/sync-progress", {}, env);
     expect(res.status).toBe(200);
     const body = (await res.json()) as Record<string, ChainProgress>;
     expect(body).toEqual({});

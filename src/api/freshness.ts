@@ -1,5 +1,6 @@
 import { ACTIVE_CHAINS } from "../chains";
 import type { ChainConfig } from "../chains/types";
+import { fetchPonder } from "./ponder-request";
 
 /**
  * How far the newest indexed block may fall behind wall-clock before a chain is
@@ -35,9 +36,9 @@ export type ChainStatus = Record<
  * two reasons: it stays correct if the API is ever run separately from the
  * indexer (`ponder serve`), and it avoids parsing the Prometheus text format.
  */
-export async function fetchChainStatus(origin: string): Promise<ChainStatus> {
+export async function fetchChainStatus(env: unknown): Promise<ChainStatus> {
   try {
-    const res = await fetch(`${origin}/status`);
+    const res = await fetchPonder(env, "/status");
     if (!res.ok) return {};
     return (await res.json()) as ChainStatus;
   } catch {
