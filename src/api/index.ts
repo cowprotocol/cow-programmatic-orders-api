@@ -1,7 +1,7 @@
 import { db } from "ponder:api";
 import schema from "ponder:schema";
 import { Hono } from "hono";
-import { client, graphql } from "ponder";
+import { graphql } from "ponder";
 import { and, count, eq, inArray } from "drizzle-orm";
 import { swaggerUI } from "@hono/swagger-ui";
 import { apiRouter } from "./router";
@@ -12,6 +12,7 @@ import {
   fetchChainStatus,
   findStaleChains,
 } from "./freshness";
+import { fetchPonder } from "./ponder-request";
 
 const app = new Hono();
 
@@ -31,14 +32,12 @@ app.get("/healthz", (c) => c.json({ status: "ok" }));
 // active chain is still keeping up with the tip, and the owner backfill is complete.
 // Ponder reserves /ready, so it can't be shadowed — hence a distinct path.
 app.get("/readyz", async (c) => {
-  const origin = new URL(c.req.url).origin;
-
-  // 1. Ponder historical sync complete? Reuse the built-in /ready on the same origin
+  // 1. Ponder historical sync complete? Reuse the built-in /ready
   //    (also guards the empty-DB false positive: a fresh pod with zero generators would
   //    otherwise have a pending count of 0 and look ready before indexing anything).
   let synced = false;
   try {
-    const res = await fetch(`${origin}/ready`);
+    const res = await fetchPonder(c.env, "/ready");
     synced = res.status === 200;
   } catch {
     synced = false;
@@ -49,7 +48,7 @@ app.get("/readyz", async (c) => {
   //    healthy and serving while the newest indexed block silently ages. /status
   //    decodes _ponder_checkpoint, so this reads committed database state.
   const stale = findStaleChains(
-    await fetchChainStatus(origin),
+    await fetchChainStatus(c.env),
     Math.floor(Date.now() / 1000),
   );
   if (stale.length > 0) return c.text(describeStaleChains(stale), 503);

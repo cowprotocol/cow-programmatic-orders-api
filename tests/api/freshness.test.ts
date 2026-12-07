@@ -59,6 +59,8 @@ describe("maxLagSecondsFor", () => {
 });
 
 describe("fetchChainStatus", () => {
+  const env = { incoming: { socket: { localPort: 3000 } } };
+
   it("returns the parsed payload", async () => {
     const body = {
       mainnet: { id: 1, block: { number: 25_696_339, timestamp: NOW - 21 } },
@@ -70,7 +72,10 @@ describe("fetchChainStatus", () => {
       ),
     );
 
-    await expect(fetchChainStatus("http://localhost:3000")).resolves.toEqual(body);
+    await expect(fetchChainStatus(env)).resolves.toEqual(body);
+    expect(fetch).toHaveBeenCalledWith("http://127.0.0.1:3000/status", {
+      redirect: "error",
+    });
   });
 
   it("returns an empty payload on a non-200, so every chain reads as stale", async () => {
@@ -79,7 +84,7 @@ describe("fetchChainStatus", () => {
       vi.fn(() => Promise.resolve({ ok: false } as Response)),
     );
 
-    await expect(fetchChainStatus("http://localhost:3000")).resolves.toEqual({});
+    await expect(fetchChainStatus(env)).resolves.toEqual({});
   });
 
   it("returns an empty payload when the request throws", async () => {
@@ -88,7 +93,7 @@ describe("fetchChainStatus", () => {
       vi.fn(() => Promise.reject(new Error("ECONNREFUSED"))),
     );
 
-    await expect(fetchChainStatus("http://localhost:3000")).resolves.toEqual({});
+    await expect(fetchChainStatus(env)).resolves.toEqual({});
   });
 });
 
