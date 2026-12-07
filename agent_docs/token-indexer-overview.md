@@ -129,7 +129,6 @@ PostgreSQL
   ↓
 src/api/
   - GraphQL (auto-generated from schema)
-  - SQL passthrough endpoint
   - custom Hono REST endpoints
 ```
 
