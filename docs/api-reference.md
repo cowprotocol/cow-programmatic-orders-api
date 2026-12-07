@@ -1,6 +1,6 @@
 # API Reference
 
-The indexer exposes three ways to query indexed data: a Ponder-generated GraphQL endpoint, a read-only SQL passthrough, and two custom REST endpoints for queries that require cross-table logic.
+The indexer exposes indexed data through GraphQL and custom REST endpoints. The indexer removed the `/sql/*` endpoints in v0.4.8.
 
 The default local URL is `http://localhost:42069` when using `pnpm dev`. The production container listens on port **3000**; service exposure is defined in the CoW infrastructure repository.
 
@@ -9,7 +9,6 @@ The default local URL is `http://localhost:42069` when using `pnpm dev`. The pro
 | Path | Method | What it is |
 |------|--------|------------|
 | `/` and `/graphql` | GET, POST | GraphQL endpoint and interactive playground. |
-| `/sql/*` | GET | Ponder SQL client — raw read-only SQL over HTTP. See [Ponder SQL docs](https://ponder.sh/docs/query/sql). |
 | `/api/*` | GET | Custom REST endpoints. Full reference in Swagger UI at `/docs`. |
 | `/docs` | GET | Swagger UI for the REST endpoints. |
 | `/openapi.json` | GET | OpenAPI 3.0 spec for the REST endpoints. |

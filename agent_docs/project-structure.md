@@ -10,7 +10,7 @@
 | `schema/tables.ts` | Table definitions: `conditionalOrderGenerator`, `discreteOrder`, `candidateDiscreteOrder`, `transaction`, `ownerMapping`, `flashLoanOrder` |
 | `schema/relations.ts` | Drizzle relations: `transaction → many(conditionalOrderGenerators)`, `conditionalOrderGenerator → one(transaction) + many(discreteOrders)`, `discreteOrder → one(conditionalOrderGenerator)` |
 | `src/data.ts` | Contract addresses + start blocks per chain; exports `ComposableCowContract` consumed by `ponder.config.ts` |
-| `src/api/index.ts` | Hono app exposing `/sql/*` (Ponder SQL client) and `/` + `/graphql` (GraphQL) |
+| `src/api/index.ts` | Hono app for GraphQL (`/` and `/graphql`) and REST endpoints (`/api/*`) |
 | `src/application/handlers/composableCow.ts` | `ConditionalOrderCreated` event handler — computes hash, upserts `transaction` row, inserts `conditionalOrderGenerator` row |
 | `abis/ComposableCowAbi.ts` | Full ComposableCoW ABI (all events + functions) |
 | `vite.config.ts` | Vite config with `tsconfigPaths` plugin for Ponder bundler |
