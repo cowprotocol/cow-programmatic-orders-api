@@ -1,6 +1,6 @@
 import { ponder } from "ponder:registry";
-import { conditionalOrderGenerator } from "ponder:schema";
-import { and, asc, eq, isNull, lte, or } from "ponder";
+import { conditionalOrderGenerator, discreteOrder } from "ponder:schema";
+import { and, asc, eq, exists, isNull, lte, or, sql } from "ponder";
 import type { Hex } from "viem";
 import {
   COMPOSABLE_COW_ADDRESS_BY_CHAIN_ID,
@@ -62,7 +62,29 @@ ponder.on("CancellationWatcher:block", async ({ event, context }) => {
     .where(
       and(
         eq(conditionalOrderGenerator.chainId, chainId),
-        eq(conditionalOrderGenerator.status, "Active"),
+        or(
+          eq(conditionalOrderGenerator.status, "Active"),
+          // A cancel that also invalidates the open part (CoW Swap's remove +
+          // invalidateOrder) leaves every part terminal, so refreshTwapExecutionState
+          // or precompute marks the TWAP Completed before this sweep sees the
+          // removal. Keep checking those until the mapping says otherwise.
+          and(
+            eq(conditionalOrderGenerator.status, "Completed"),
+            eq(conditionalOrderGenerator.orderType, "TWAP"),
+            exists(
+              context.db.sql
+                .select({ one: sql`1` })
+                .from(discreteOrder)
+                .where(
+                  and(
+                    eq(discreteOrder.chainId, chainId), // constant, not correlated: keeps other chains' parts out of the subplan
+                    eq(discreteOrder.conditionalOrderGeneratorId, conditionalOrderGenerator.eventId),
+                    eq(discreteOrder.status, "cancelled"),
+                  ),
+                ),
+            ),
+          ),
+        ),
         eq(conditionalOrderGenerator.allCandidatesKnown, true),
         or(
           isNull(conditionalOrderGenerator.nextCheckBlock),
