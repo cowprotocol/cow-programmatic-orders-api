@@ -32,6 +32,7 @@ export const viewDocs: DocMap = {
       .filter(([key]) => key.startsWith("conditionalOrderGenerator."))
       .map(([key, description]) => [key.replace("conditionalOrderGenerator.", "programmaticOrder."), description]),
   ),
+  "programmaticOrder.twapVariant": "Filterable TWAP variant. The parent salt identifies dca or twap. Other order types return null.",
   "programmaticOrder.creationDate": "Parent transaction block timestamp in Unix seconds (UTC), as a decimal string.",
   "programmaticOrder.partOrdersCount":
     "Count of unique known parts for this generator and chain in partOrders, including unconfirmed candidates. Zero before discovery. Not necessarily the configured TWAP part count.",

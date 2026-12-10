@@ -92,6 +92,55 @@ async function queryPage(offset = 0, direction = "asc", status?: string) {
 }
 
 describe("unified part orders GraphQL", () => {
+  it("filters DCA parents by TWAP variant, resolved owner and chain before paging", async () => {
+    const salt = "0xdca0beefcafe0001" + "ab".repeat(24);
+    await client.exec("insert into transaction (hash, chain_id, block_timestamp) values ('0x01', 1, 1000)");
+    await client.query(`
+      insert into conditional_order_generator
+        (event_id, chain_id, owner, resolved_owner, order_type, salt, tx_hash)
+      values
+        ('a-dca', 100, '0x04', '0x03', 'TWAP', $1, '0x01'),
+        ('b-twap', 100, '0x03', '0x03', 'TWAP', $2, '0x01'),
+        ('c-dca', 100, '0x03', '0x03', 'TWAP', $1, '0x01'),
+        ('d-other-owner', 100, '0x05', '0x05', 'TWAP', $1, '0x01'),
+        ('e-other-chain', 1, '0x03', '0x03', 'TWAP', $1, '0x01'),
+        ('f-stop-loss', 100, '0x03', '0x03', 'StopLoss', $1, '0x01')
+    `, [salt, "0x" + "ab".repeat(32)]);
+
+    const page = async (offset: number, twapVariant?: string) => {
+      const response = await app.request("/graphql", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          query: `query($where: programmaticOrderFilter!, $offset: Int!) {
+            programmaticOrders(
+              where: $where
+              limit: 1, offset: $offset, orderBy: "eventId", orderDirection: "asc"
+            ) { items { eventId twapVariant salt } totalCount }
+          }`,
+          variables: { offset, where: { chainId: 100, resolvedOwner: "0x03", twapVariant } },
+        }),
+      });
+      const body = await response.json() as { errors?: unknown; data: { programmaticOrders: unknown } };
+      expect(body.errors).toBeUndefined();
+      return body.data.programmaticOrders;
+    };
+
+    expect(await page(0, "dca")).toEqual({
+      items: [{ eventId: "a-dca", twapVariant: "dca", salt }],
+      totalCount: 2,
+    });
+    expect(await page(1, "dca")).toEqual({
+      items: [{ eventId: "c-dca", twapVariant: "dca", salt }],
+      totalCount: 2,
+    });
+    expect(await page(2, "dca")).toEqual({ items: [], totalCount: 2 });
+    expect(await page(3)).toEqual({
+      items: [{ eventId: "f-stop-loss", twapVariant: null, salt }],
+      totalCount: 5,
+    });
+  });
+
   it("looks up one TWAP by chain and event ID and excludes other order types", async () => {
     const lookup = async (chainId: number, eventId: string) => {
       const response = await app.request("/graphql", {

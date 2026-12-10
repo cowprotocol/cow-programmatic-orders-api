@@ -26,7 +26,7 @@ Ponder auto-generates the GraphQL schema from the tables and views in `ponder.sc
 High-level map of what's queryable:
 
 - **`partOrder` / `partOrders`** — unified view of discrete orders and unconfirmed candidates. Each `(chainId, orderUid)` appears once, with the discrete row taking precedence.
-- **`programmaticOrder` / `programmaticOrders`** — view with all scalar columns from `conditionalOrderGenerator`. It adds the computed fields `creationDate` and `partOrdersCount`. The count includes all unique known parts, including candidates, but not undiscovered parts.
+- **`programmaticOrder` / `programmaticOrders`** — view with all scalar columns from `conditionalOrderGenerator`. It adds `creationDate`, `partOrdersCount`, and `twapVariant`. The count includes all unique known parts, including candidates, but not undiscovered parts.
 - **`conditionalOrderGenerator`** — one row per programmatic order registered via `ComposableCoW.create()` or `createWithContext()`. Holds decoded params, order type, `owner` (raw on-chain address), `resolvedOwner` (looked up in `ownerMapping` at insert time; falls back to `owner` if no mapping exists yet), and lifecycle status.
 - **`discreteOrder`** — individual CoW Protocol orders produced by a generator (a TWAP with 10 parts produces 10 discrete orders). Tracks orderbook status and executed amounts.
 - **`candidateDiscreteOrder`** — unconfirmed discrete orders discovered by the block handler, awaiting confirmation against the orderbook API.
@@ -35,6 +35,12 @@ High-level map of what's queryable:
 - **`flashLoanOrder`** — standalone CoW orders settled by an Aave V3 flash-loan adapter (not ComposableCoW conditional orders). Executed-only, recorded from the on-chain `Trade` event at settlement. See [supported-order-types.md](./supported-order-types.md#aave-flash-loan-orders).
 
 For schema details (columns, indexes, relations), see [architecture.md](./architecture.md).
+
+### DCA parent orders
+
+DCA plans use `orderType: TWAP`. The `twapVariant` field is `dca` for TWAP salts with the prefix `0xdca0beefcafe0001`. Other TWAP orders return `twap`. Orders with a different handler type return `null`.
+
+Use `where: { chainId: 100, orderType: TWAP, twapVariant: "dca" }` for DCA-only pages. The `totalCount` field counts all matches before pagination.
 
 ### Known parts and incremental sync
 

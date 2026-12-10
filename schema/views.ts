@@ -46,10 +46,16 @@ export const programmaticOrder = onchainView("programmatic_order", {
   ...conditionalOrderGeneratorColumns({ text, integer, hex, bigint, json, boolean }),
   creationDate: bigint("creation_date").notNull(),
   partOrdersCount: integer("part_orders_count").notNull(),
+  twapVariant: text("twap_variant"),
 }).as(sql`
   select g.*,
     tx.block_timestamp as creation_date,
-    parts.part_orders_count
+    parts.part_orders_count,
+    case
+      when g.order_type <> 'TWAP' then null
+      when lower(g.salt) like '0xdca0beefcafe0001%' then 'dca'
+      else 'twap'
+    end as twap_variant
   from ${conditionalOrderGenerator} g
   inner join ${transaction} tx on tx.chain_id = g.chain_id and tx.hash = g.tx_hash
   cross join lateral (
