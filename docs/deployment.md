@@ -237,11 +237,11 @@ During backfill both return `503`. GraphQL queries are still available but data 
 
 Block handlers only run during live sync. TWAP parts computed during backfill land in `candidate_discrete_order` with past `validTo` dates. When live sync starts, CandidateConfirmer promotes these via the stale sweep path:
 
-1. Tries `/orders/by_uids` — aged-out UIDs return empty
-2. Falls back to `/account/{owner}/orders` for each owner with missed UIDs
-3. Promotes with the actual API status (fulfilled/expired/cancelled) instead of defaulting to `expired`
+1. Tries `/orders/by_uids`, which has no age limit and leaves out orders the orderbook doesn't know
+2. Looks up orders it returned an error for, or whose request failed, in `/account/{owner}/orders`
+3. Promotes with the actual API status (fulfilled/expired/cancelled), or `expired` if there is none
 
-**Residual gap**: Orders that no longer appear in `/account/{owner}/orders` (beyond the CoW API's retention window) will be recorded as `expired` regardless of their actual fill status. This affects only very old orders for users with a large order history.
+**Residual gap**: The account lookup reads only the owner's newest 3,000 orders. An older order that `/orders/by_uids` returns an error for is recorded as `expired` regardless of its actual fill status.
 
 Non-deterministic generators (PerpetualSwap, GoodAfterTime, TradeAboveThreshold, fee-burners) are handled by OwnerBackfillLive, which drains each owner's full `/account/{owner}/orders` history and upserts discovered orders directly into `discrete_order`. `Unknown` and `CowAmmConstantProduct` generators are stored but excluded from the backfill (`OWNER_BACKFILL_EXCLUDED` in `src/utils/order-types.ts`): unknown handlers are unsupported by definition, and CoW AMM migrated out of ComposableCoW. It runs as a repeating live-sync handler from the tip onward, draining a bounded batch of owners per block (`MAX_OWNERS_BACKFILL_PER_BLOCK_<chainId>`, default 20), so a large owner population spreads across blocks instead of one burst; `/readyz` gates promotion until it's done. Owner drains are resumable: progress (pagination offset, completion flag, delta cursor) persists per owner in `cow_cache.owner_drain`, each attempt runs under a hard ~30s deadline that cancels the in-flight request, and owners are picked least-recently-attempted first — so a whale owner advances a few pages per firing instead of restarting from scratch, and can never starve the rest of the queue.
 

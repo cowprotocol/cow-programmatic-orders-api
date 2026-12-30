@@ -189,12 +189,15 @@ export async function fetchAccountOrders(
 
 /** Batch-fetch orders by UID to refresh status of open orders.
  *  Chunks into BATCH_SIZE to avoid HTTP 413, then fires all chunks in parallel
- *  so N chunks take the time of one instead of N × one. */
+ *  so N chunks take the time of one instead of N × one.
+ *  The API leaves out orders it doesn't know. Orders it couldn't return because of
+ *  an error, or because the request failed, are added to `failedUids`. */
 export async function fetchOrdersByUids(
   apiBaseUrl: string,
   uids: string[],
   signal?: AbortSignal,
   source?: { chainId: number; handler: string },
+  failedUids?: Set<string>,
 ): Promise<OrderbookOrder[]> {
   if (uids.length === 0) return [];
 
@@ -217,9 +220,13 @@ export async function fetchOrdersByUids(
           "ob:byUids",
           signal,
         );
-        const raw = (await response.json()) as { order: OrderbookOrder }[];
-        return raw.flatMap((item) => (item?.order != null ? [item.order] : []));
+        const raw = (await response.json()) as { order?: OrderbookOrder; error?: { uid: string } }[];
+        return raw.flatMap((item) => {
+          if (item?.error != null) failedUids?.add(item.error.uid);
+          return item?.order != null ? [item.order] : [];
+        });
       } catch (err) {
+        for (const uid of chunk) failedUids?.add(uid);
         if (err instanceof OrderbookUnavailableError) {
           log("error", "ob:unavailable", { endpoint: "ob:byUids", status: err.status, uids: chunk.length, offset: idx * BATCH_SIZE, ...source });
           return [] as OrderbookOrder[];
