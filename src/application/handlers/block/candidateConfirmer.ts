@@ -157,9 +157,9 @@ ponder.on("CandidateConfirmer:block", async ({ event, context }) => {
   // Promoted candidates are always deleted below — no join needed to filter them.
   // Skip TWAP parts whose validity window hasn't started (possibleValidAfterTimestamp).
   // Also exclude already-expired candidates (validTo in the past) — the stale path
-  // below handles those via /account/{owner}/orders fallback. Without this filter,
-  // every block would call /by_uids for all remaining stale UIDs (which always miss),
-  // wasting API quota until the stale drain completes.
+  // below handles those. Without this filter, every block would call /by_uids for all
+  // remaining stale UIDs (which always miss), wasting API quota until the stale drain
+  // completes.
   const unconfirmed = await context.db.sql
     .select({
       orderUid: candidateDiscreteOrder.orderUid,
@@ -295,12 +295,13 @@ ponder.on("CandidateConfirmer:block", async ({ event, context }) => {
   }[];
 
   if (stale.length > 0) {
-    const staleStatuses = await fetchOrderStatusByUids(context, chainId, stale.map((c) => c.orderUid), "CandidateConfirmer");
+    const failedUids = new Set<string>();
+    const staleStatuses = await fetchOrderStatusByUids(context, chainId, stale.map((c) => c.orderUid), "CandidateConfirmer", failedUids);
 
-    // TWAP parts can age out of /by_uids before CandidateConfirmer sees them, causing fulfilled
-    // parts to be recorded as "expired". For any missed UIDs, fall back to
-    // /account/{owner}/orders — one fetch per unique owner.
-    const missed = stale.filter((c) => !staleStatuses.has(c.orderUid));
+    // Orders the orderbook doesn't know were never submitted, so they are "expired". The ones
+    // /by_uids failed on may have been filled, so look them up in /account/{owner}/orders,
+    // one fetch per unique owner.
+    const missed = stale.filter((c) => failedUids.has(c.orderUid) && !staleStatuses.has(c.orderUid));
     if (missed.length > 0) {
       const generatorIds = [...new Set(missed.map((c) => c.generatorId))];
       const ownerRows = (await context.db.sql

@@ -324,14 +324,18 @@ export async function upsertDiscreteOrders(
  * Cache reads go through the trust rule (trust.ts): only rows provably beyond
  * the chain's reorg window are served as final. Soft rows (recently terminal,
  * or written by an older cache version) are re-fetched, with the cached data
- * kept as a fallback in case the UID has aged out of /by_uids. A fetch that
+ * kept as a fallback in case /by_uids doesn't return the UID. A fetch that
  * contradicts a cached terminal status (reorg revert) deletes the cache row.
+ *
+ * UIDs the API failed on are added to `failedUids`. A UID that is in neither
+ * the result nor `failedUids` is unknown to the orderbook.
  */
 export async function fetchOrderStatusByUids(
   context: Context,
   chainId: number,
   uids: string[],
   handler = "unspecified",
+  failedUids?: Set<string>,
 ): Promise<Map<string, OrderStatusInfo>> {
   const result = new Map<string, OrderStatusInfo>();
   if (uids.length === 0) return result;
@@ -376,7 +380,7 @@ export async function fetchOrderStatusByUids(
     let fetched: OrderbookOrder[];
     try {
       fetched = await withTimeout(
-        fetchOrdersByUids(apiBaseUrl, toFetch, undefined, { chainId, handler }),
+        fetchOrdersByUids(apiBaseUrl, toFetch, undefined, { chainId, handler }, failedUids),
         ORDERBOOK_HTTP_TIMEOUT_MS * 2,
         "ob:statusByUids",
       );
@@ -386,6 +390,7 @@ export async function fetchOrderStatusByUids(
         // Cache-only map — callers treat missing UIDs as "not on API yet".
         // Stale-but-known entries still answer from cache.
         for (const [uid, info] of staleFallbacks) result.set(uid, info);
+        for (const uid of toFetch) failedUids?.add(uid);
         return result;
       }
       throw err;
@@ -433,9 +438,9 @@ export async function fetchOrderStatusByUids(
       await deleteUidCacheEntries(context, chainId, reverted);
     }
 
-    // Stale UIDs the API no longer returns (aged out of /by_uids): answer with
-    // the cached data rather than omitting them, so callers don't mistake a
-    // long-settled order for "not on API yet".
+    // Stale UIDs the API didn't return: answer with the cached data rather than
+    // omitting them, so callers don't mistake a long-settled order for "not on
+    // API yet".
     for (const [uid, info] of staleFallbacks) {
       if (!result.has(uid)) result.set(uid, info);
     }
@@ -445,9 +450,9 @@ export async function fetchOrderStatusByUids(
 }
 
 /**
- * Fallback status lookup via GET /account/{owner}/orders.
- * Used when /orders/by_uids returns nothing for UIDs that may have aged out
- * of the API's retention window (e.g. TWAP parts near or past validTo).
+ * Fallback status lookup via GET /account/{owner}/orders, for orders that
+ * /orders/by_uids failed on. Slow for owners with many orders, so don't use it
+ * for orders the orderbook doesn't know.
  * Returns a Map of uid -> OrderStatusInfo for all orders found for this owner.
  */
 export async function fetchOwnerOrderStatuses(
